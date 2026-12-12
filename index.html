@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Profit Radar — симулятор роста прибыли</title>
+  <meta name="description" content="Интерактивный симулятор роста прибыли малого бизнеса: введите цифры бизнеса и за минуту увидьте точки роста, сценарии и оценку эффекта.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230e2138'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%2353c556' stroke-width='2' opacity='.5'/%3E%3Ccircle cx='16' cy='16' r='4.5' fill='none' stroke='%2353c556' stroke-width='2' opacity='.8'/%3E%3Ccircle cx='19' cy='12.5' r='2.2' fill='%2353c556'/%3E%3C/svg%3E">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <a class="brand" href="#top" aria-label="Profit Radar — начало страницы">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#0e2138"/><circle cx="16" cy="16" r="9" fill="none" stroke="#53c556" stroke-width="2" opacity=".5"/><circle cx="16" cy="16" r="4.5" fill="none" stroke="#53c556" stroke-width="2" opacity=".8"/><circle cx="19" cy="12.5" r="2.2" fill="#53c556"/></svg>
+      <span class="brand-name">PROF&nbsp;PROFIT&nbsp;RADAR</span>
+    </a>
+    <div class="topbar-actions no-print">
+      <button class="btn ghost sm" id="btn-pdf" type="button">
+        <svg viewBox="0 0 16 16" class="ic" aria-hidden="true"><path d="M4.5 1.5h7A1.5 1.5 0 0 1 13 3v2.5H3V3a1.5 1.5 0 0 1 1.5-1.5ZM3 7.5h10a1.5 1.5 0 0 1 1.5 1.5v4h-3v-2h-7v2h-3V9A1.5 1.5 0 0 1 3 7.5Zm2.5 4.5h5v2.5h-5Z" fill="currentColor"/></svg>
+        PDF
+      </button>
+      <button class="btn primary sm" id="btn-share-top" type="button">
+        <svg viewBox="0 0 16 16" class="ic" aria-hidden="true"><path d="M6.2 9.8a3 3 0 0 0 4.3 0l2.6-2.6a3 3 0 1 0-4.3-4.3l-1 1" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M9.8 6.2a3 3 0 0 0-4.3 0L2.9 8.8a3 3 0 1 0 4.3 4.3l1-1" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        <span>Ссылка на результат</span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<!-- Печатная версия отчёта: шапка и сводка входов (видны только в PDF) -->
+<div class="print-header" aria-hidden="true">
+  <p><strong>PROF PROFIT RADAR</strong> — отчёт по росту прибыли · <span id="print-date"></span></p>
+</div>
+
+<section class="hero" id="top">
+  <div class="hero-in">
+    <div class="hero-copy">
+      <p class="eyebrow hero-eyebrow">Симулятор роста прибыли</p>
+      <h1>Profit&nbsp;Radar</h1>
+      <p class="lead">Введите цифры своего бизнеса — сервис покажет, где прибыль теряется, сколько даст каждый рычаг роста и какой сценарий окупится быстрее всего.</p>
+      <div class="hero-cta no-print">
+        <a class="btn light" href="#step-inputs">Начать расчёт</a>
+        <span class="hero-meta">1–2 минуты · без регистрации · данные не покидают браузер</span>
+      </div>
+      <p class="hero-note">Расчёты — оценка на основе ваших цифр, а не гарантированный результат.</p>
+    </div>
+    <svg class="hero-radar" viewBox="0 0 260 260" aria-hidden="true">
+      <defs>
+        <linearGradient id="sweep" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stop-color="#53c556" stop-opacity=".55"/>
+          <stop offset="1" stop-color="#53c556" stop-opacity="0"/>
+        </linearGradient>
+      </defs>
+      <g stroke="#2b4a6e" fill="none">
+        <circle cx="130" cy="130" r="52"/><circle cx="130" cy="130" r="88"/><circle cx="130" cy="130" r="122"/>
+        <line x1="130" y1="8" x2="130" y2="252"/><line x1="8" y1="130" x2="252" y2="130"/>
+      </g>
+      <g class="sweep">
+        <path d="M130 130 L130 8 A122 122 0 0 1 218 42 Z" fill="url(#sweep)" opacity=".35"/>
+        <line x1="130" y1="130" x2="130" y2="8" stroke="#53c556" stroke-width="2"/>
+      </g>
+      <g fill="#53c556">
+        <circle class="blip b1" cx="186" cy="86" r="4"/>
+        <circle class="blip b2" cx="88" cy="168" r="4"/>
+        <circle class="blip b3" cx="152" cy="200" r="3"/>
+      </g>
+      <circle cx="130" cy="130" r="4" fill="#eef4fb"/>
+    </svg>
+  </div>
+</section>
+
+<main>
+  <!-- Шаг 1 · Ввод -->
+  <section class="section" id="step-inputs">
+    <p class="eyebrow">Шаг 1 · Ввод</p>
+    <h2>Цифры бизнеса</h2>
+    <p class="section-sub">Выберите отрасль — подставятся демо-цифры для примера — или сразу введите свои. Расчёт обновляется на лету.</p>
+    <div class="chips no-print" id="industry-chips" role="group" aria-label="Демо-данные по отраслям"></div>
+    <div class="grid inputs-grid">
+      <form class="card inputs-card" id="inputs-form" autocomplete="off">
+        <div class="field">
+          <label for="in-avgCheck">Средний чек, ₽</label>
+          <input type="number" id="in-avgCheck" min="0" step="100" inputmode="numeric">
+        </div>
+        <div class="field">
+          <label for="in-clients">Новых клиентов в месяц</label>
+          <input type="number" id="in-clients" min="0" step="1" inputmode="numeric">
+        </div>
+        <div class="field">
+          <label for="in-repeat">Повторные покупки, % <button type="button" class="hint-dot" data-tip="Насколько процентов базовых покупок приходится на возвратившихся клиентов. 60% = каждый клиент в среднем делает 1,6 покупки." aria-label="Что это значит?">?</button></label>
+          <input type="number" id="in-repeat" min="0" max="300" step="1" inputmode="numeric">
+        </div>
+        <div class="field">
+          <label for="in-discount">Средняя скидка, %</label>
+          <input type="number" id="in-discount" min="0" max="90" step="0.5" inputmode="decimal">
+        </div>
+        <div class="field">
+          <label for="in-cogs">Переменные затраты, % выручки <button type="button" class="hint-dot" data-tip="Себестоимость, доставка, эквайринг, комиссии — всё, что растёт вместе с продажами." aria-label="Что это значит?">?</button></label>
+          <input type="number" id="in-cogs" min="0" max="95" step="0.5" inputmode="decimal">
+        </div>
+        <div class="field">
+          <label for="in-fixed">Постоянные расходы, ₽/мес <button type="button" class="hint-dot" data-tip="Аренда, оклады, связь, подписки — то, что платится даже при нуле продаж." aria-label="Что это значит?">?</button></label>
+          <input type="number" id="in-fixed" min="0" step="1000" inputmode="numeric">
+        </div>
+        <details class="how">
+          <summary>Как считаются цифры</summary>
+          <ul class="formula-list">
+            <li>Продажи = новые клиенты × (1 + повторные, %)</li>
+            <li>Чек нетто = средний чек × (1 − скидка, %)</li>
+            <li>Выручка = чек нетто × продажи</li>
+            <li>Прибыль = выручка × (1 − переменные, %) − постоянные расходы</li>
+            <li>Рентабельность = прибыль ÷ выручка</li>
+          </ul>
+        </details>
+      </form>
+      <table class="print-inputs" aria-hidden="true">
+        <tbody id="print-inputs"></tbody>
+      </table>
+      <div class="card kpi-card">
+        <p class="kpi-label">Прибыль в месяц</p>
+        <p class="kpi-hero num" id="kpi-profit">—</p>
+        <div class="kpi-badges">
+          <span class="badge" id="kpi-margin">—</span>
+          <span class="badge soft" id="kpi-bench" hidden></span>
+        </div>
+        <dl class="kpi-rows">
+          <div class="kpi-row"><dt>Выручка в месяц</dt><dd class="num" id="kpi-revenue">—</dd></div>
+          <div class="kpi-row"><dt>Продаж в месяц</dt><dd class="num" id="kpi-sales">—</dd></div>
+          <div class="kpi-row"><dt>Прибыль за год</dt><dd class="num" id="kpi-year">—</dd></div>
+        </dl>
+      </div>
+    </div>
+  </section>
+
+  <!-- Шаг 2 · Диагностика -->
+  <section class="section" id="step-insights">
+    <p class="eyebrow">Шаг 2 · Диагностика</p>
+    <h2>Точки роста</h2>
+    <p class="section-sub">Ваши цифры сравниваются с ориентирами сильных игроков отрасли. Потенциал каждого пункта — оценка по формуле, а не обещание.</p>
+    <div class="insight-grid" id="insights-list"></div>
+    <p class="note" id="insights-note" hidden></p>
+  </section>
+
+  <!-- Шаг 3 · Моделирование -->
+  <section class="section" id="step-builder">
+    <p class="eyebrow">Шаг 3 · Моделирование</p>
+    <h2>Конструктор сценария</h2>
+    <p class="section-sub">Двигайте рычаги и смотрите нетто-эффект с учётом затрат на внедрение. Точки роста из шага 2 добавляются сюда своими кнопками.</p>
+    <div class="grid builder-grid">
+      <div class="card builder-card no-print">
+        <div id="levers"></div>
+        <div class="costs">
+          <h3>Затраты на внедрение</h3>
+          <p class="costs-auto" id="costs-auto"></p>
+          <div class="costs-fields">
+            <div class="field sm">
+              <label for="cost-one">Разовые, ₽</label>
+              <input type="number" id="cost-one" min="0" step="1000" inputmode="numeric">
+            </div>
+            <div class="field sm">
+              <label for="cost-month">Ежемесячные, ₽/мес</label>
+              <input type="number" id="cost-month" min="0" step="1000" inputmode="numeric">
+            </div>
+            <button class="btn ghost sm" id="costs-reset" type="button" title="Вернуть автоматическую оценку">Авто</button>
+          </div>
+          <p class="note">Оценка затрат стартовая — замените её своей. Бюджет на привлечение считается от стоимости клиента (CAC).</p>
+        </div>
+      </div>
+      <div class="card result-card">
+        <p class="kpi-label">Нетто за первый год</p>
+        <p class="kpi-hero num good" id="res-year">—</p>
+        <dl class="kpi-rows">
+          <div class="kpi-row"><dt>Прибыль в сценарии, /мес</dt><dd class="num" id="res-profit">—</dd></div>
+          <div class="kpi-row"><dt>Эффект рычагов, /мес</dt><dd class="num" id="res-delta">—</dd></div>
+          <div class="kpi-row"><dt>Бюджет на внедрение, /мес</dt><dd class="num" id="res-budget">—</dd></div>
+          <div class="kpi-row"><dt>Нетто-эффект, /мес</dt><dd class="num" id="res-net">—</dd></div>
+          <div class="kpi-row"><dt>Разовые вложения</dt><dd class="num" id="res-onetime">—</dd></div>
+          <div class="kpi-row"><dt>Окупаемость</dt><dd class="num" id="res-payback">—</dd></div>
+        </dl>
+        <div class="builder-actions">
+          <input type="text" id="scn-name" class="text-input" placeholder="Название сценария" maxlength="60" aria-label="Название сценария">
+          <button class="btn primary" id="btn-save-scenario" type="button">
+            <svg viewBox="0 0 16 16" class="ic" aria-hidden="true"><path d="M8 2v8m0-8L4.8 5.2M8 2l3.2 3.2M2.5 10.5V13a1.5 1.5 0 0 0 1.5 1.5h8A1.5 1.5 0 0 0 13.5 13v-2.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            В сравнение
+          </button>
+          <button class="btn ghost sm" id="btn-reset-levers" type="button">Сбросить рычаги</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Шаг 4 · Сравнение -->
+  <section class="section" id="step-compare">
+    <p class="eyebrow">Шаг 4 · Сравнение</p>
+    <h2>Декомпозиция и сценарии</h2>
+    <p class="section-sub">График показывает, из чего складывается эффект текущего сценария. Таблица — сохранённые сценарии, отсортированные по нетто-результату первого года.</p>
+    <div class="card chart-card">
+      <div class="chart-head">
+        <h3>Из чего складывается эффект</h3>
+        <div class="legend" aria-hidden="true">
+          <span class="legend-item"><i class="dot" style="background:#8a94a6"></i>База / итог</span>
+          <span class="legend-item"><i class="dot" style="background:#257de0"></i>Рост</span>
+          <span class="legend-item"><i class="dot" style="background:#dc3c3d"></i>Снижение и затраты</span>
+        </div>
+      </div>
+      <div class="chart-scroll" id="waterfall-box"></div>
+    </div>
+    <div class="card table-card" id="scenarios-block">
+      <h3>Сохранённые сценарии</h3>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr><th scope="col">Сценарий</th><th scope="col" class="r">Нетто /мес</th><th scope="col" class="r">Вложения</th><th scope="col" class="r">Окупаемость</th><th scope="col" class="r">Нетто за 1-й год</th><th scope="col" class="no-print"></th></tr>
+          </thead>
+          <tbody id="scn-tbody"></tbody>
+        </table>
+      </div>
+      <p class="note empty-note" id="scn-empty">Пока пусто: соберите сценарий в шаге 3 и нажмите «В сравнение». Откроется с вашего устройства и по ссылке — до 6 сценариев.</p>
+    </div>
+    <div class="card chart-card" id="compare-bars-block">
+      <h3>Нетто-результат первого года</h3>
+      <div class="chart-scroll" id="bars-box"></div>
+    </div>
+  </section>
+
+  <!-- Шаг 5 · Чувствительность -->
+  <section class="section" id="step-sensitivity">
+    <p class="eyebrow">Шаг 5 · Чувствительность</p>
+    <h2>Что если</h2>
+    <p class="section-sub">Как меняется прибыль в месяц при плавном изменении одного показателя — без затрат на внедрение. Пунктир — текущая прибыль.</p>
+    <div class="card chart-card">
+      <div class="tabs no-print" id="driver-tabs" role="tablist" aria-label="Выбор показателя"></div>
+      <div class="chart-scroll" id="line-box"></div>
+    </div>
+  </section>
+
+  <!-- Шаг 6 · Итог -->
+  <section class="section" id="step-share">
+    <p class="eyebrow">Шаг 6 · Итог</p>
+    <h2>Результат</h2>
+    <div class="card share-card">
+      <p id="best-summary">—</p>
+      <div class="share-actions no-print">
+        <button class="btn primary" id="btn-share" type="button">
+          <svg viewBox="0 0 16 16" class="ic" aria-hidden="true"><path d="M6.2 9.8a3 3 0 0 0 4.3 0l2.6-2.6a3 3 0 1 0-4.3-4.3l-1 1" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M9.8 6.2a3 3 0 0 0-4.3 0L2.9 8.8a3 3 0 1 0 4.3 4.3l1-1" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          Скопировать ссылку на результат
+        </button>
+        <button class="btn ghost" id="btn-pdf-2" type="button">
+          <svg viewBox="0 0 16 16" class="ic" aria-hidden="true"><path d="M4.5 1.5h7A1.5 1.5 0 0 1 13 3v2.5H3V3a1.5 1.5 0 0 1 1.5-1.5ZM3 7.5h10a1.5 1.5 0 0 1 1.5 1.5v4h-3v-2h-7v2h-3V9A1.5 1.5 0 0 1 3 7.5Zm2.5 4.5h5v2.5h-5Z" fill="currentColor"/></svg>
+          Сохранить отчёт в PDF
+        </button>
+      </div>
+      <p class="share-url num no-print" id="share-url" hidden></p>
+      <p class="note">Ссылка хранит ваши цифры и сценарии в самом адресе. Данные не отправляются на сервер и не регистрируются. Расчёты — оценка на основе введённых цифр и среднеотраслевых ориентиров; решение принимайте с учётом особенностей вашего бизнеса.</p>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <p><strong>PROF PROFIT RADAR</strong> · симулятор роста прибыли малого бизнеса</p>
+  <p class="footer-note">Расчётное ядро v1 · формулы открыты в разделе «Как считаются цифры» · расчёты — оценка, не гарантия результата</p>
+</footer>
+
+<!-- Печатная версия отчёта: шапка и сводка входов (видны только в PDF) — см. блоки выше -->
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="chart-tooltip num" id="chart-tip" role="tooltip" hidden></div>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
