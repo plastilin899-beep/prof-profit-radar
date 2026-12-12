@@ -268,19 +268,50 @@ function renderScenarios(inputs, cac) {
   computed.sort((a, b) => b.r.firstYearNet - a.r.firstYearNet);
   const bestIdx = computed[0].i;
 
-  tbody.innerHTML = computed.map(({ i, s, r }) => {
+  // Имя сценария — пользовательский ввод: в DOM попадает только как текст
+  // (textContent/setAttribute), никогда как разметка (XSS).
+  const trashSvg = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2.5 4h11M6.5 4V2.5h3V4m-5.5 0 .5 9a1.5 1.5 0 0 0 1.5 1.4h4A1.5 1.5 0 0 0 11.5 13l.5-9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>';
+  tbody.replaceChildren(...computed.map(({ i, s, r }) => {
     const net = r.deltaMonthly - r.costs.monthly;
-    return `<tr class="${i === bestIdx ? 'best' : ''}">
-      <td><button type="button" class="row-name" data-load="${i}" title="Загрузить в конструктор">${s.name}</button>${i === bestIdx ? '<span class="best-badge">Лучший</span>' : ''}</td>
-      <td class="r">${signed(net)}</td>
-      <td class="r">${money(r.costs.oneTime)}</td>
-      <td class="r">${paybackText(r.paybackMonths, r.costs.oneTime, net)}</td>
-      <td class="r">${signed(r.firstYearNet)}</td>
-      <td class="r no-print"><button type="button" class="row-btn" data-del="${i}" aria-label="Удалить сценарий «${s.name}»">
-        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2.5 4h11M6.5 4V2.5h3V4m-5.5 0 .5 9a1.5 1.5 0 0 0 1.5 1.4h4A1.5 1.5 0 0 0 11.5 13l.5-9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
-      </button></td>
-    </tr>`;
-  }).join('');
+    const tr = document.createElement('tr');
+    if (i === bestIdx) tr.className = 'best';
+
+    const tdName = document.createElement('td');
+    const nameBtn = document.createElement('button');
+    nameBtn.type = 'button';
+    nameBtn.className = 'row-name';
+    nameBtn.dataset.load = String(i);
+    nameBtn.title = 'Загрузить в конструктор';
+    nameBtn.textContent = s.name;
+    tdName.append(nameBtn);
+    if (i === bestIdx) {
+      const badge = document.createElement('span');
+      badge.className = 'best-badge';
+      badge.textContent = 'Лучший';
+      tdName.append(badge);
+    }
+
+    const cell = (text, cls) => {
+      const td = document.createElement('td');
+      if (cls) td.className = cls;
+      td.textContent = text;
+      return td;
+    };
+
+    const tdDel = document.createElement('td');
+    tdDel.className = 'r no-print';
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'row-btn';
+    delBtn.dataset.del = String(i);
+    delBtn.setAttribute('aria-label', `Удалить сценарий «${s.name}»`);
+    delBtn.innerHTML = trashSvg; // статическая иконка, пользовательских данных нет
+    tdDel.append(delBtn);
+
+    tr.append(tdName, cell(signed(net), 'r'), cell(money(r.costs.oneTime), 'r'),
+      cell(paybackText(r.paybackMonths, r.costs.oneTime, net), 'r'), cell(signed(r.firstYearNet), 'r'), tdDel);
+    return tr;
+  }));
 
   $('#bars-box').innerHTML = barsSVG(computed.map(({ i, s, r }) => ({
     label: s.name.length > 22 ? `${s.name.slice(0, 21)}…` : s.name,
@@ -310,15 +341,25 @@ function renderSensitivity(base) {
 function renderBest(inputs, cac) {
   const el = $('#best-summary');
   if (!state.scenarios.length) {
-    el.innerHTML = 'Соберите сценарий в шаге 3 и сохраните в сравнение — здесь появится лучший из них с итогом за первый год.';
+    el.textContent = 'Соберите сценарий в шаге 3 и сохраните в сравнение — здесь появится лучший из них с итогом за первый год.';
     return;
   }
   const computed = state.scenarios.map((s) => ({ s, r: computeScenario(inputs, { levers: s.levers, cac, costOverrides: s.costOverrides }) }));
   computed.sort((a, b) => b.r.firstYearNet - a.r.firstYearNet);
   const { s, r } = computed[0];
-  el.innerHTML = `Лучший сценарий — <strong>«${s.name}»</strong>: <strong class="num">${signed(r.firstYearNet)}</strong> нетто за первый год, ` +
-    `${signed(r.netMonthly)} в месяц, окупаемость — ${paybackText(r.paybackMonths, r.costs.oneTime, r.netMonthly)}. ` +
-    `Прибыль в сценарии: ${money(r.model.profit)}/мес против ${money(r.baseModel.profit)} сейчас.`;
+
+  // Имя — пользовательский ввод: только текстовые узлы, без innerHTML.
+  const name = document.createElement('strong');
+  name.textContent = `«${s.name}»`;
+  const net = document.createElement('strong');
+  net.className = 'num';
+  net.textContent = signed(r.firstYearNet);
+  el.replaceChildren(
+    'Лучший сценарий — ', name, ': ', net,
+    ` нетто за первый год, ${signed(r.netMonthly)} в месяц, окупаемость — ` +
+    `${paybackText(r.paybackMonths, r.costs.oneTime, r.netMonthly)}. ` +
+    `Прибыль в сценарии: ${money(r.model.profit)}/мес против ${money(r.baseModel.profit)} сейчас.`,
+  );
 }
 
 function renderPrintTable() {
@@ -532,8 +573,12 @@ function applyState(decoded) {
   const ind = INDUSTRY_BY_ID[decoded.industry] ?? CUSTOM_INDUSTRY;
   state.industry = ind.id;
   state.inputs = sanitizeInputs(decoded.inputs);
-  state.scenarios = Array.isArray(decoded.scenarios) ? decoded.scenarios : [];
+  state.scenarios = (Array.isArray(decoded.scenarios) ? decoded.scenarios : []).slice(0, 6);
+  // Конструктор при восстановлении из ссылки — детерминированно чистый:
+  // формат ссылки v1 не несёт рычаги/бюджет конструктора (см. ARCHITECTURE.md).
   for (const l of LEVERS) state.levers[l.key] = 0;
+  state.costOverrides = null;
+  state.driver = 'avgCheck';
   setFormInputs();
   render();
   persist();
@@ -543,7 +588,7 @@ function restore() {
   const fromHash = decodeState(location.hash);
   if (fromHash) {
     applyState(fromHash);
-    return true;
+    return;
   }
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -558,10 +603,8 @@ function restore() {
       if (saved.costOverrides && Number.isFinite(saved.costOverrides.oneTime)) {
         state.costOverrides = { oneTime: Number(saved.costOverrides.oneTime) || 0, monthly: Number(saved.costOverrides.monthly) || 0 };
       }
-      return true;
     }
   } catch { /* повреждённое хранилище — стартуем с демо */ }
-  return false;
 }
 
 function init() {
@@ -570,10 +613,9 @@ function init() {
   buildTabs();
   bindEvents();
   bindTooltip();
-  if (!restore()) {
-    setFormInputs();
-    render();
-  }
+  restore(); // hash → localStorage → демо: только наполняет state
+  setFormInputs();
+  render(); // рендер всегда — восстановление не оставляет пустых секций
 }
 
 init();

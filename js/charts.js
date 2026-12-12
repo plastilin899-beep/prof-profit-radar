@@ -24,7 +24,8 @@ export const CHART_COLORS = {
   surface: '#ffffff',
 };
 
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+/** Экранирование пользовательского текста для HTML/SVG-разметки. */
+export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 /** Путь прямоугольника со скруглением 4px только на стороне dataEnd. */
 function barPath(x, y, w, h, r, end) {

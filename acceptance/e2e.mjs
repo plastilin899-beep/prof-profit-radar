@@ -6,7 +6,7 @@
  */
 import { chromium } from 'playwright-core';
 import { computeModel, computeScenario, sanitizeInputs } from '../js/core/finance.js';
-import { decodeState } from '../js/core/state.js';
+import { decodeState, encodeState } from '../js/core/state.js';
 import { money, moneyCompact } from '../js/format.js';
 import { mkdirSync, writeFileSync } from 'node:fs';
 
@@ -172,6 +172,113 @@ try {
   check('K. в DOM нет NaN/undefined/Infinity', !/NaN|undefined|Infinity/.test(bodyText));
   const industry = await page.textContent('.chip[aria-pressed="true"]');
   check('K. после экстремумов активный чип — кафе', industry.includes('Кафе'), industry);
+
+  // ── N. Регрессия аудита Pixel: бюджет сценария считается один раз при нескольких рычагах ──
+  for (const [k, v] of Object.entries(cafe)) await page.fill(`#in-${k}`, String(v)); // восстановить входы после экстремумов блока K
+  await page.click('#btn-reset-levers');
+  await setSlider('avgCheckPct', 10);
+  await setSlider('repeatPct', 5);
+  await page.fill('#cost-one', '50000');
+  await page.fill('#cost-month', '20000');
+  const scnN = computeScenario(sanitizeInputs(cafe),
+    { levers: { avgCheckPct: 10, repeatPct: 5 }, cac: 500, costOverrides: { oneTime: 50000, monthly: 20000 } });
+  const resBudgetN = digits(await page.textContent('#res-budget'));
+  check('N. бюджет/мес при 2 рычагах = ручному бюджету один раз', resBudgetN === String(Math.round(scnN.costs.monthly)),
+    `${resBudgetN} vs ${Math.round(scnN.costs.monthly)} (дефект был: ×2)`);
+  const resOneN = digits(await page.textContent('#res-onetime'));
+  check('N. разовые при 2 рычагах = ручному бюджету один раз', resOneN === String(Math.round(scnN.costs.oneTime)),
+    `${resOneN} vs ${Math.round(scnN.costs.oneTime)}`);
+  const resNetN = (await page.textContent('#res-net')).replace(/[\s  ]/g, '');
+  check('N. нетто = эффект − бюджет (однократный)', resNetN === signed(scnN.netMonthly).replace(/[\s  ]/g, ''),
+    `${resNetN} vs ${signed(scnN.netMonthly)}`);
+  const wfBudgetCols = await page.evaluate(() =>
+    [...document.querySelectorAll('#waterfall-box .wf-bar')].filter((el) => (el.dataset.tip || '').startsWith('Бюджет/мес')).length);
+  check('N. waterfall: столбец «Бюджет/мес» ровно один', wfBudgetCols === 1, String(wfBudgetCols));
+  const autoNote = await page.textContent('#costs-auto');
+  check('N. автооценка считается по активным рычагам (2)', autoNote.includes('Автооценка по выбранным рычагам (2)'), autoNote.slice(0, 60));
+
+  // ── O. Регрессия аудита Pixel: имя сценария — только текст, не HTML (XSS) ──
+  while (await page.locator('#scn-tbody [data-del]').count() > 0) {
+    await page.locator('#scn-tbody [data-del]').first().click();
+  }
+  await page.click('#btn-reset-levers');
+  await setSlider('avgCheckPct', 10);
+  const hostile = '<img src=x onerror="window.__xss=1"><b>&"\'т</b>'; // ≤ maxlength 60
+  await page.fill('#scn-name', hostile);
+  await page.click('#btn-save-scenario');
+  const xssProbe = await page.evaluate(() => ({
+    executed: window.__xss === 1,
+    injected: !!document.querySelector('#scn-tbody img, #scn-tbody b, #scn-tbody script, #best-summary img, #best-summary b, #bars-box img, [onclick]'),
+    rowName: document.querySelector('#scn-tbody .row-name')?.textContent ?? '',
+    best: document.querySelector('#best-summary')?.textContent ?? '',
+  }));
+  check('O. имя с HTML/JS не исполняется и не вставляется как разметка', !xssProbe.executed && !xssProbe.injected,
+    `executed=${xssProbe.executed}`);
+  check('O. имя отображается как текст целиком (таблица и «Лучший»)',
+    xssProbe.rowName === hostile && xssProbe.best.includes(`«${hostile}»`), xssProbe.rowName.slice(0, 34));
+  const xssLink = encodeState({ industry: 'cafe', inputs: sanitizeInputs(cafe), scenarios: [{ name: hostile, levers: { avgCheckPct: 10 } }] });
+  const ctx3 = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page3 = await ctx3.newPage();
+  await page3.goto(`${BASE_URL}#d=${xssLink}`, { waitUntil: 'networkidle' });
+  const xssLinkProbe = await page3.evaluate(() => ({
+    executed: window.__xss === 1,
+    injected: !!document.querySelector('#scn-tbody img, #scn-tbody script, #bars-box img, [onclick]'),
+    rowName: document.querySelector('#scn-tbody .row-name')?.textContent ?? '',
+    kpi: document.querySelector('#kpi-profit')?.textContent ?? '',
+  }));
+  check('O. то же имя через share-ссылку в чистой сессии безопасно', !xssLinkProbe.executed && !xssLinkProbe.injected
+      && xssLinkProbe.rowName === hostile
+      && digits(xssLinkProbe.kpi) === String(Math.round(computeModel(sanitizeInputs(cafe)).profit)),
+    `kpi=«${xssLinkProbe.kpi.trim().slice(0, 20)}»`);
+  await ctx3.close();
+
+  // ── P. Регрессия аудита Pixel: восстановление расчёта стабильно ──
+  // P1. Повторный вход без хеша (состояние из localStorage): без пустого экрана.
+  await page.waitForTimeout(400); // debounce persist()
+  await page.goto(BASE_URL, { waitUntil: 'networkidle' });
+  const savedInputs = await page.evaluate(() => {
+    try { return JSON.parse(localStorage.getItem('ppr-state-v1') ?? 'null')?.inputs ?? null; } catch { return null; }
+  });
+  const expectedP1 = computeModel(sanitizeInputs(savedInputs ?? {}));
+  const kpiP1 = digits(await page.textContent('#kpi-profit'));
+  check('P1. повторный вход без хеша: KPI соответствует сохранённому состоянию', kpiP1 === String(Math.round(expectedP1.profit)),
+    `${kpiP1} vs ${Math.round(expectedP1.profit)}`);
+  const sectionsP1 = await page.evaluate(() => ({
+    insights: document.querySelectorAll('#insights-list .insight, #insights-note:not([hidden])').length,
+    line: document.querySelectorAll('#line-box svg').length,
+    kpiFilled: (document.querySelector('#kpi-profit')?.textContent ?? '').trim().length > 0,
+  }));
+  check('P1. секции отрисованы: точки роста, «что если», KPI',
+    sectionsP1.insights >= 1 && sectionsP1.line === 1 && sectionsP1.kpiFilled, JSON.stringify(sectionsP1));
+
+  // P2. Возврат назад/вперёд.
+  const encP = encodeState({ industry: 'beauty', inputs: sanitizeInputs({}), scenarios: [{ name: 'Из ссылки P', levers: { repeatPct: 5 } }] });
+  await page.goto(`${BASE_URL}#d=${encP}`, { waitUntil: 'networkidle' });
+  const expectedBeauty = computeModel(sanitizeInputs({}));
+  const kpiLink = digits(await page.textContent('#kpi-profit'));
+  check('P2. переход по ссылке: KPI = данным ссылки', kpiLink === String(Math.round(expectedBeauty.profit)),
+    `${kpiLink} vs ${Math.round(expectedBeauty.profit)}`);
+  await page.goBack();
+  await page.waitForTimeout(300);
+  const kpiBack = digits(await page.textContent('#kpi-profit'));
+  const backInputs = await page.evaluate(() => {
+    try { return JSON.parse(localStorage.getItem('ppr-state-v1') ?? 'null')?.inputs ?? null; } catch { return null; }
+  });
+  const expectedBack = computeModel(sanitizeInputs(backInputs ?? {}));
+  check('P2. назад: расчёт восстановлен, без пустого экрана', kpiBack === String(Math.round(expectedBack.profit)),
+    `${kpiBack} vs ${Math.round(expectedBack.profit)}`);
+  await page.goForward();
+  await page.waitForTimeout(300);
+  const rowsFwd = await page.locator('#scn-tbody tr').count();
+  const hasPScenario = (await page.textContent('#scn-tbody')).includes('Из ссылки P');
+  check('P2. вперёд: сценарий из ссылки восстановлен', rowsFwd === 1 && hasPScenario, `строк=${rowsFwd}`);
+
+  // P3. Редактирование параметров после восстановления — пересчёт живой.
+  await page.fill('#in-avgCheck', '4200');
+  const expectedP3 = computeModel(sanitizeInputs({ ...sanitizeInputs({}), avgCheck: 4200 }));
+  const kpiP3 = digits(await page.textContent('#kpi-profit'));
+  check('P3. редактирование после восстановления: KPI пересчитывается', kpiP3 === String(Math.round(expectedP3.profit)),
+    `${kpiP3} vs ${Math.round(expectedP3.profit)}`);
 
   // ── L. Скриншоты ──
   await page.evaluate(() => localStorage.clear()); // не тащим экстремумы из блока K в скриншот

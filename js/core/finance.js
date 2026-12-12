@@ -144,9 +144,16 @@ export function applyLevers(inputs, levers = {}) {
 
 /**
  * Затраты на внедрение сценария.
- * Для рычага клиентов ежемесячный бюджет считается от CAC, если не задан явно:
- *   monthly = clientsPct/100 × клиенты × CAC
- * Остальные рычаги — из costDefault, суммируются по активным (значение > 0) рычагам.
+ *
+ * Правило учёта бюджета (см. docs/ARCHITECTURE.md):
+ * - **Автооценка** (поле бюджета пусто/null): разовые и ежемесячные затраты
+ *   складываются по активным (значение > 0) рычагам из costDefault; для
+ *   «Новых клиентов» monthly = clientsPct/100 × клиенты × CAC.
+ * - **Ручной бюджет** (пользователь задал число в конструкторе) — это бюджет
+ *   всего СЦЕНАРИЯ: учитывается один раз, независимо от числа рычагов
+ *   (не суммируется и не умножается по рычагам).
+ * - Поля независимы: если задан только один из двух бюджетов, второй считается
+ *   автооценкой по активным рычагам.
  */
 export function scenarioCosts(inputs, levers, cac, overrides = {}) {
   const ov = overrides ?? {}; // null — валидное «авто» состояние из UI
@@ -154,8 +161,8 @@ export function scenarioCosts(inputs, levers, cac, overrides = {}) {
   const l = {};
   for (const key of LEVER_ORDER) l[key] = clampLever(key, levers[key] ?? 0);
 
-  let oneTime = 0;
-  let monthly = 0;
+  let oneTimeAuto = 0;
+  let monthlyAuto = 0;
   const breakdown = [];
 
   for (const key of LEVER_ORDER) {
@@ -166,12 +173,15 @@ export function scenarioCosts(inputs, levers, cac, overrides = {}) {
     if (key === 'clientsPct') {
       cMonthly = (l[key] / 100) * i.clients * (Number(cac) > 0 ? Number(cac) : 0);
     }
-    if (ov.oneTime != null) cOne = Number(ov.oneTime) || 0;
-    if (ov.monthly != null) cMonthly = Number(ov.monthly) || 0;
-    oneTime += cOne;
-    monthly += cMonthly;
+    oneTimeAuto += cOne;
+    monthlyAuto += cMonthly;
     breakdown.push({ lever: key, oneTime: cOne, monthly: cMonthly });
   }
+
+  const hasOneTime = ov.oneTime != null && ov.oneTime !== '';
+  const hasMonthly = ov.monthly != null && ov.monthly !== '';
+  const oneTime = hasOneTime ? (Number(ov.oneTime) || 0) : oneTimeAuto;
+  const monthly = hasMonthly ? (Number(ov.monthly) || 0) : monthlyAuto;
   return { oneTime, monthly, breakdown };
 }
 

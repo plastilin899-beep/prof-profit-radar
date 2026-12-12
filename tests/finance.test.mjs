@@ -223,3 +223,55 @@ describe('метаданные рычагов', () => {
     assert.strictEqual(new Set(LEVER_ORDER).size, LEVER_ORDER.length);
   });
 });
+
+describe('регрессия аудита Pixel: бюджет сценария учитывается один раз, а не по числу рычагов', () => {
+  const OVR = { oneTime: 50000, monthly: 20000 };
+  const two = { avgCheckPct: 10, repeatPct: 5 };
+  const three = { avgCheckPct: 10, repeatPct: 5, discountCut: 2 };
+
+  test('2 рычага + ручной бюджет: разовые и ежемесячные ровно как задано', () => {
+    const c = scenarioCosts(BASE, two, 500, OVR);
+    assert.strictEqual(c.oneTime, 50000); // дефект был: 2 × 50000
+    assert.strictEqual(c.monthly, 20000); // дефект был: 2 × 20000
+  });
+
+  test('3 рычага + тот же бюджет: затраты не растут с числом рычагов', () => {
+    const c2 = scenarioCosts(BASE, two, 500, OVR);
+    const c3 = scenarioCosts(BASE, three, 500, OVR);
+    assert.strictEqual(c3.oneTime, c2.oneTime);
+    assert.strictEqual(c3.monthly, c2.monthly);
+  });
+
+  test('computeScenario: нетто и первый год согласованы с однократным бюджетом', () => {
+    const r = computeScenario(BASE, { name: 'Т', levers: three, cac: 500, costOverrides: OVR });
+    closeTo(r.netMonthly, r.deltaMonthly - 20000);
+    closeTo(r.firstYearNet, (r.deltaMonthly - 20000) * 12 - 50000);
+  });
+
+  test('смешанный случай: задан только разовый бюджет — ежемесячные по автооценке', () => {
+    const auto = scenarioCosts(BASE, three, 500);
+    const mixed = scenarioCosts(BASE, three, 500, { oneTime: 50000, monthly: null });
+    assert.strictEqual(mixed.oneTime, 50000);
+    assert.strictEqual(mixed.monthly, auto.monthly);
+  });
+
+  test('автооценка без ручного бюджета не изменилась: сумма дефолтов активных рычагов', () => {
+    const auto = scenarioCosts(BASE, three, 500);
+    assert.strictEqual(auto.oneTime, 35000 + 30000 + 25000);
+    assert.strictEqual(auto.monthly, 15000);
+    assert.strictEqual(auto.breakdown.length, 3);
+  });
+
+  test('клиенты + CAC: авто-бюджет = прирост × CAC, ручной перекрывает целиком', () => {
+    const auto = scenarioCosts(BASE, { clientsPct: 10 }, 500);
+    closeTo(auto.monthly, (10 / 100) * 120 * 500);
+    const manual = scenarioCosts(BASE, { clientsPct: 10 }, 500, { oneTime: null, monthly: 9999 });
+    assert.strictEqual(manual.monthly, 9999);
+  });
+
+  test('явный нулевой бюджет считается один раз как 0, а не подменяется автооценкой', () => {
+    const c = scenarioCosts(BASE, three, 500, { oneTime: 0, monthly: 0 });
+    assert.strictEqual(c.oneTime, 0);
+    assert.strictEqual(c.monthly, 0);
+  });
+});
