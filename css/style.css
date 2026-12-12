@@ -227,9 +227,9 @@ main { max-width: 1080px; margin: 0 auto; }
 .insight.sev-medium { border-left-color: var(--warn); }
 .insight-title { font-weight: 700; font-size: 15px; }
 .insight-why { grid-column: 1 / -1; color: var(--ink-2); font-size: 13.5px; }
-.insight-potential { text-align: right; white-space: nowrap; }
-.insight-potential .val { font-weight: 700; font-size: 15px; color: var(--good); font-variant-numeric: tabular-nums; }
-.insight-potential .cap { font-size: 11px; color: var(--ink-3); }
+.insight-potential { text-align: right; }
+.insight-potential .val { font-weight: 700; font-size: 15px; color: var(--good); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.insight-potential .cap { font-size: 11px; color: var(--ink-3); line-height: 1.35; max-width: 190px; margin-left: auto; }
 .insight-btn {
   grid-column: 1 / -1; justify-self: start; margin-top: 6px;
   border: none; background: var(--accent-soft); color: var(--accent-strong);

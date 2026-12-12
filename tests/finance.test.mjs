@@ -111,6 +111,47 @@ describe('scenarioCosts — затраты на внедрение', () => {
     assert.strictEqual(costs.monthly, 0);
     assert.strictEqual(costs.breakdown.length, 0);
   });
+
+  test('регрессия: costOverrides=null не ломает расчёт (начальное состояние UI)', () => {
+    const costs = scenarioCosts(BASE, { avgCheckPct: 10 }, 0, null);
+    assert.strictEqual(costs.oneTime, 35000);
+    const res = computeScenario(BASE, { levers: { avgCheckPct: 10 }, cac: 0, costOverrides: null });
+    assert.ok(Number.isFinite(res.firstYearNet));
+    assert.strictEqual(res.costs.oneTime, 35000);
+  });
+});
+
+describe('математика: совместное влияние и отсутствие двойного учёта', () => {
+  test('скидка обнуляется ровно до нуля: чек нетто = полный чек (скидка учтена один раз)', () => {
+    const i = applyLevers({ ...BASE, discount: 8 }, { discountCut: 8 });
+    assert.strictEqual(i.discount, 0);
+    const m = computeModel(i);
+    assert.strictEqual(m.netCheck, BASE.avgCheck);
+    // выручка = полный чек × продажи, без второй скидки
+    assert.strictEqual(m.revenue, BASE.avgCheck * m.sales);
+  });
+
+  test('затраты на внедрение не входят в модель сценария (учёт ровно один раз)', () => {
+    const res = computeScenario(BASE, { levers: { avgCheckPct: 10 }, cac: 0 });
+    const pureModel = computeModel(res.inputs);
+    assert.strictEqual(res.model.profit, pureModel.profit); // модель без затрат
+    assert.strictEqual(res.costs.oneTime, 35000);           // затраты отдельно
+    assert.strictEqual(res.netMonthly, res.deltaMonthly - res.costs.monthly);
+    assert.strictEqual(res.firstYearNet, res.netMonthly * 12 - res.costs.oneTime); // разовые вычтены один раз
+  });
+
+  test('совместное влияние: сценарий с двумя рычагами = применению обоих сразу', () => {
+    const combo = computeScenario(BASE, { levers: { avgCheckPct: 10, clientsPct: 20 }, cac: 0 });
+    const direct = computeModel(applyLevers(BASE, { avgCheckPct: 10, clientsPct: 20 }));
+    assert.strictEqual(combo.model.profit, direct.profit);
+    // мультипликативность: совместный эффект больше суммы изолированных (перекрёстное усиление)
+    const iso1 = computeScenario(BASE, { levers: { avgCheckPct: 10 } }).deltaMonthly;
+    const iso2 = computeScenario(BASE, { levers: { clientsPct: 20 } }).deltaMonthly;
+    assert.ok(combo.deltaMonthly > iso1 + iso2,
+      `совместный ${combo.deltaMonthly} > сумма ${iso1 + iso2}`);
+    // и декомпозиция это отражает с точностью до порядка
+    assert.ok(Math.abs(combo.contributions.reduce((s, c) => s + c.delta, 0) - combo.deltaMonthly) < 1e-6);
+  });
 });
 
 describe('computeScenario — полный сценарий', () => {

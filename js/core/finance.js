@@ -149,6 +149,7 @@ export function applyLevers(inputs, levers = {}) {
  * Остальные рычаги — из costDefault, суммируются по активным (значение > 0) рычагам.
  */
 export function scenarioCosts(inputs, levers, cac, overrides = {}) {
+  const ov = overrides ?? {}; // null — валидное «авто» состояние из UI
   const i = sanitizeInputs(inputs);
   const l = {};
   for (const key of LEVER_ORDER) l[key] = clampLever(key, levers[key] ?? 0);
@@ -165,8 +166,8 @@ export function scenarioCosts(inputs, levers, cac, overrides = {}) {
     if (key === 'clientsPct') {
       cMonthly = (l[key] / 100) * i.clients * (Number(cac) > 0 ? Number(cac) : 0);
     }
-    if (overrides.oneTime != null) cOne = Number(overrides.oneTime) || 0;
-    if (overrides.monthly != null) cMonthly = Number(overrides.monthly) || 0;
+    if (ov.oneTime != null) cOne = Number(ov.oneTime) || 0;
+    if (ov.monthly != null) cMonthly = Number(ov.monthly) || 0;
     oneTime += cOne;
     monthly += cMonthly;
     breakdown.push({ lever: key, oneTime: cOne, monthly: cMonthly });
