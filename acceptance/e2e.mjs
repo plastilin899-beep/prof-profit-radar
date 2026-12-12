@@ -1,15 +1,19 @@
 /**
  * E2E-приёмка PROF PROFIT RADAR (playwright-core + системный Chrome).
+ * Запуск: npm i playwright-core (в каталоге на уровень выше), затем `node acceptance/e2e.mjs`
+ * при работающем `npm start`.
  * Ожидаемые значения считает то же расчётное ядро, что работает в браузере.
  */
 import { chromium } from 'playwright-core';
-import { computeModel, computeScenario, sanitizeInputs } from '/Users/user/Projects/prof-profit-radar/js/core/finance.js';
-import { decodeState } from '/Users/user/Projects/prof-profit-radar/js/core/state.js';
-import { money, moneyCompact } from '/Users/user/Projects/prof-profit-radar/js/format.js';
+import { computeModel, computeScenario, sanitizeInputs } from '../js/core/finance.js';
+import { decodeState } from '../js/core/state.js';
+import { money, moneyCompact } from '../js/format.js';
 import { mkdirSync, writeFileSync } from 'node:fs';
 
 const BASE_URL = 'http://localhost:8177';
-const SHOTS = '/Users/user/Projects/prof-profit-radar/acceptance/screenshots';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+const SHOTS = join(dirname(fileURLToPath(import.meta.url)), 'screenshots');
 mkdirSync(SHOTS, { recursive: true });
 
 const signed = (v) => `${v >= 0 ? '+' : '−'}${moneyCompact(Math.abs(v))}`;
