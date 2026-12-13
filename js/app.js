@@ -299,6 +299,9 @@ function renderScenarios(inputs, cac) {
 
   const computed = state.scenarios.map((s, i) => ({ i, s, r: computeScenario(inputs, { levers: s.levers, cac, costOverrides: s.costOverrides }) }));
   computed.sort((a, b) => b.r.firstYearNet - a.r.firstYearNet);
+  // График пока не поддерживает отрицательную ось: не показывать неверный ноль.
+  // Таблица выше содержит точные значения обоих знаков.
+  barsBlock.hidden = computed.some(({ r }) => r.firstYearNet < 0);
   const bestIdx = computed[0].i;
 
   // Имя сценария — пользовательский ввод: в DOM попадает только как текст

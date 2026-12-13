@@ -453,6 +453,7 @@ main { max-width: 1200px; margin: 0 auto; }
   .result-card { position: static; }
   .section { padding: 5mm 0 2mm; }
   .card { box-shadow: none; border: 1px solid #d9dfe7; break-inside: avoid; }
+  .insight { break-inside: avoid; }
   .kpi-hero { font-size: 30px; }
   .chart-scroll svg { min-width: 0; }
   .print-header { display: block; margin-bottom: 3mm; color: #4c5a75; }
