@@ -13,7 +13,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 const BASE_URL = 'http://localhost:8177';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-const SHOTS = join(dirname(fileURLToPath(import.meta.url)), 'screenshots');
+const SHOTS = '/private/tmp/ppr-e2e/screenshots';
 mkdirSync(SHOTS, { recursive: true });
 
 const signed = (v) => `${v >= 0 ? '+' : '−'}${moneyCompact(Math.abs(v))}`;
@@ -47,6 +47,7 @@ try {
 
   // ── B. Чип отрасли → подстановка демо-цифр ──
   const expectedCafe = computeModel(sanitizeInputs({ avgCheck: 850, clients: 1300, repeat: 25, discount: 2, cogs: 36, fixed: 620000 }));
+  await page.click('#chips-toggle');
   await page.click('.chip[data-ind="cafe"]');
   const kpiCafe = digits(await page.textContent('#kpi-profit'));
   check('B. чип «Кафе»: KPI пересчитан', kpiCafe === String(Math.round(expectedCafe.profit)),
@@ -55,6 +56,7 @@ try {
 
   // ── C. Редактирование входа ──
   await page.fill('#in-avgCheck', '1000');
+  check('C. собственные цифры не помечены как демо', (await page.textContent('#demo-badge')) === 'Ваши данные' && !(await page.textContent('#kpi-sub')).includes('пример'));
   const expected1000 = computeModel(sanitizeInputs({ avgCheck: 1000, clients: 1300, repeat: 25, discount: 2, cogs: 36, fixed: 620000 }));
   const kpi1000 = digits(await page.textContent('#kpi-profit'));
   check('C. ввод чека 1000: пересчёт', kpi1000 === String(Math.round(expected1000.profit)),
@@ -291,6 +293,7 @@ try {
   await pageR.reload({ waitUntil: 'networkidle' });
 
   // R1. Обычное редактирование не пишет #d= в адрес.
+  await pageR.click('#chips-toggle');
   await pageR.click('.chip[data-ind="cafe"]');
   for (const [k, v] of Object.entries(cafe)) await pageR.fill(`#in-${k}`, String(v));
   const setSliderR = async (key, v) => pageR.locator(`#sl-${key}`).evaluate((el, val) => {

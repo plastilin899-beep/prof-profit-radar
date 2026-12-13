@@ -66,13 +66,19 @@ function toast(msg) {
 }
 
 let persistT;
+function persistNow() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    return true;
+  } catch { return false; }
+}
 function persist() {
   clearTimeout(persistT);
   persistT = setTimeout(() => {
     // Черновик (включая рычаги и бюджет) живёт только в localStorage.
     // Адрес страницы меняется исключительно по явному «Поделиться» —
     // иначе F5 читал бы ссылку v1 (без рычагов/бюджета) вместо черновика.
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch { /* приватный режим */ }
+    persistNow();
   }, 250);
 }
 
@@ -100,12 +106,20 @@ function buildChips() {
   box.innerHTML = [...INDUSTRIES, CUSTOM_INDUSTRY]
     .map((ind) => `<button type="button" class="chip" data-ind="${ind.id}" aria-pressed="false">${ind.emoji} ${ind.name}</button>`)
     .join('');
+  const toggle = $('#chips-toggle');
+  toggle.addEventListener('click', () => {
+    const open = box.hidden;
+    box.hidden = !open;
+    toggle.setAttribute('aria-expanded', String(open));
+  });
   box.addEventListener('click', (e) => {
     const btn = e.target.closest('.chip');
     if (!btn) return;
     const ind = INDUSTRY_BY_ID[btn.dataset.ind] ?? CUSTOM_INDUSTRY;
     state.industry = ind.id;
     state.inputs = { ...ind.inputs };
+    box.hidden = true;
+    toggle.setAttribute('aria-expanded', 'false');
     setFormInputs();
     render();
     persist();
@@ -115,7 +129,7 @@ function buildChips() {
 
 function buildSliders() {
   const box = $('#levers');
-  box.innerHTML = LEVERS.map((l) => `
+  const slider = (l) => `
     <div class="lever">
       <div class="lever-head">
         <span class="lever-name">${l.label}</span>
@@ -124,7 +138,8 @@ function buildSliders() {
       <input type="range" id="sl-${l.key}" min="${l.min}" max="${l.max}" step="${l.step}" value="0"
              aria-label="${l.label}: изменение для сценария">
       <p class="lever-hint">${l.hint}</p>
-    </div>`).join('');
+    </div>`;
+  box.innerHTML = slider(LEVERS[0]) + `<details class="more-levers"><summary>Другие рычаги роста</summary>${LEVERS.slice(1).map(slider).join('')}</details>`;
   box.addEventListener('input', (e) => {
     const sl = e.target.closest('input[type="range"]');
     if (!sl) return;
@@ -175,6 +190,10 @@ function renderKpis(base, ind) {
   $('#kpi-revenue').textContent = money(base.revenue);
   $('#kpi-sales').textContent = `${int(base.sales)} ${plural(Math.round(base.sales), ['продажа', 'продажи', 'продаж'])}`;
   $('#kpi-year').textContent = money(base.profit * 12);
+  // «Демо» — только маркировка примера отрасли; свои данные не маркируем.
+  const isDemo = Boolean(ind.bench) && Object.keys(ind.inputs).every((key) => state.inputs[key] === ind.inputs[key]);
+  $('#demo-badge').textContent = isDemo ? `Демо: ${ind.name.toLowerCase()}` : 'Ваши данные';
+  $('#kpi-sub').textContent = `Прибыль в месяц${isDemo ? ' · пример' : ''}`;
   const bench = $('#kpi-bench');
   if (ind.bench) {
     bench.hidden = false;
@@ -305,9 +324,10 @@ function renderScenarios(inputs, cac) {
       tdName.append(badge);
     }
 
-    const cell = (text, cls) => {
+    const cell = (text, cls, label) => {
       const td = document.createElement('td');
       if (cls) td.className = cls;
+      td.dataset.label = label;
       td.textContent = text;
       return td;
     };
@@ -322,8 +342,8 @@ function renderScenarios(inputs, cac) {
     delBtn.innerHTML = trashSvg; // статическая иконка, пользовательских данных нет
     tdDel.append(delBtn);
 
-    tr.append(tdName, cell(signed(net), 'r'), cell(money(r.costs.oneTime), 'r'),
-      cell(paybackText(r.paybackMonths, r.costs.oneTime, net), 'r'), cell(signed(r.firstYearNet), 'r'), tdDel);
+    tr.append(tdName, cell(signed(net), 'r', 'Нетто /мес'), cell(money(r.costs.oneTime), 'r', 'Вложения'),
+      cell(paybackText(r.paybackMonths, r.costs.oneTime, net), 'r', 'Окупаемость'), cell(signed(r.firstYearNet), 'r', 'Нетто за 1-й год'), tdDel);
     return tr;
   }));
 
@@ -355,7 +375,7 @@ function renderSensitivity(base) {
 function renderBest(inputs, cac) {
   const el = $('#best-summary');
   if (!state.scenarios.length) {
-    el.textContent = 'Соберите сценарий в шаге 3 и сохраните в сравнение — здесь появится лучший из них с итогом за первый год.';
+    el.textContent = 'Соберите сценарий в шаге 2 и сохраните в сравнение — здесь появится лучший из них с итогом за первый год.';
     return;
   }
   const computed = state.scenarios.map((s) => ({ s, r: computeScenario(inputs, { levers: s.levers, cac, costOverrides: s.costOverrides }) }));
@@ -429,9 +449,10 @@ function bindEvents() {
     for (const [k, v] of Object.entries(preset)) {
       state.levers[k] = clampLever(k, (state.levers[k] ?? 0) + v);
     }
+    if (LEVERS.slice(1).some((l) => state.levers[l.key])) $('.more-levers').open = true;
     render();
     persist();
-    document.getElementById('step-builder').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    document.getElementById('step-levers').scrollIntoView({ behavior: 'smooth', block: 'start' });
     toast('Рычаг добавлен в конструктор сценария');
   });
 
@@ -482,18 +503,17 @@ function bindEvents() {
     if (load) {
       const s = state.scenarios[Number(load.dataset.load)];
       state.levers = { ...s.levers };
+      if (LEVERS.slice(1).some((l) => state.levers[l.key])) $('.more-levers').open = true;
       state.costOverrides = s.costOverrides ? { ...s.costOverrides } : null;
       $('#scn-name').value = s.name;
       render();
       persist();
-      document.getElementById('step-builder').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      document.getElementById('step-levers').scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   });
 
   const share = () => shareResult();
   $('#btn-share').addEventListener('click', share);
-  $('#btn-share-top').addEventListener('click', share);
-  $('#btn-pdf').addEventListener('click', () => window.print());
   $('#btn-pdf-2').addEventListener('click', () => window.print());
 
   window.addEventListener('beforeprint', renderPrintTable);
@@ -501,7 +521,7 @@ function bindEvents() {
     const decoded = decodeState(location.hash);
     if (decoded) {
       applyState(decoded);
-      clearHash(); // F5 дальше восстанавливает черновик из localStorage, не пересобирая ссылку
+      if (persistNow()) clearHash();
       toast('Загружены данные из ссылки');
     }
   });
@@ -604,7 +624,7 @@ function restore() {
   const fromHash = decodeState(location.hash);
   if (fromHash) {
     applyState(fromHash);
-    clearHash(); // хеш применён один раз; перезагрузка читает полный черновик из localStorage
+    if (persistNow()) clearHash();
     return;
   }
   try {
@@ -630,9 +650,29 @@ function init() {
   buildTabs();
   bindEvents();
   bindTooltip();
+  // Мобильный: «Затраты и расходы» стартуют свёрнутыми (десктоп — раскрыты).
+  if (matchMedia('(max-width: 700px)').matches) $('#fields-costs')?.removeAttribute('open');
+  bindStepsSpy();
   restore(); // hash → localStorage → демо: только наполняет state
+  if (LEVERS.slice(1).some((l) => state.levers[l.key])) $('.more-levers').open = true;
   setFormInputs();
   render(); // рендер всегда — восстановление не оставляет пустых секций
+}
+
+// Подсветка активного шага в степпере по видимой секции.
+function bindStepsSpy() {
+  const links = [...document.querySelectorAll('.step')];
+  if (!links.length || !('IntersectionObserver' in window)) return;
+  const io = new IntersectionObserver((entries) => {
+    for (const en of entries) {
+      if (!en.isIntersecting) continue;
+      for (const l of links) l.classList.toggle('is-active', l.dataset.step === en.target.id);
+    }
+  }, { rootMargin: '-25% 0px -60% 0px' });
+  for (const l of links) {
+    const sec = document.getElementById(l.dataset.step);
+    if (sec) io.observe(sec);
+  }
 }
 
 init();
