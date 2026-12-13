@@ -65,7 +65,6 @@ function toast(msg) {
   toast.t = setTimeout(() => el.classList.remove('show'), 2600);
 }
 
-let persistT;
 function persistNow() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -73,13 +72,9 @@ function persistNow() {
   } catch { return false; }
 }
 function persist() {
-  clearTimeout(persistT);
-  persistT = setTimeout(() => {
-    // Черновик (включая рычаги и бюджет) живёт только в localStorage.
-    // Адрес страницы меняется исключительно по явному «Поделиться» —
-    // иначе F5 читал бы ссылку v1 (без рычагов/бюджета) вместо черновика.
-    persistNow();
-  }, 250);
+  // Сохраняем синхронно: переход или F5 сразу после ввода не теряет изменение.
+  // Адрес меняется только по явному действию «Поделиться».
+  persistNow();
 }
 
 // Хеш #d= применён — снимаем его с адреса: последующие F5 должны
@@ -400,12 +395,13 @@ function renderBest(inputs, cac) {
 }
 
 function renderPrintTable() {
+  const number = new Intl.NumberFormat('ru-RU', { maximumSignificantDigits: 21 });
   const labels = {
     avgCheck: 'Средний чек, ₽', clients: 'Новых клиентов/мес', repeat: 'Повторные покупки, %',
     discount: 'Средняя скидка, %', cogs: 'Переменные затраты, %', fixed: 'Постоянные расходы, ₽/мес',
   };
   $('#print-inputs').innerHTML = Object.entries(labels)
-    .map(([k, label]) => `<tr><td>${label}</td><td class="v">${int(state.inputs[k])}</td></tr>`).join('');
+    .map(([k, label]) => `<tr><td>${label}</td><td class="v">${number.format(state.inputs[k])}</td></tr>`).join('');
   $('#print-date').textContent = new Date().toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
 }
 
