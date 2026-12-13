@@ -121,11 +121,13 @@ try {
   check('G. сортировка по первому году', scnCheck.firstYearNet > scnCheck2.firstYearNet,
     `${Math.round(scnCheck.firstYearNet)} > ${Math.round(scnCheck2.firstYearNet)}`);
 
-  // ── H. Шаринг: ссылка несёт состояние ──
+  // ── H. Шаринг: ссылка генерируется по кнопке, адрес страницы не меняется ──
   await page.click('#btn-share');
   await page.waitForTimeout(300);
-  const url = page.url();
-  check('H. ссылка содержит #d=', /#d=[A-Za-z0-9_-]+/.test(url), url.slice(0, 72) + '…');
+  const shareShown = await page.textContent('#share-url');
+  check('H. «Поделиться» показывает ссылку с #d=', /#d=[A-Za-z0-9_-]+/.test(shareShown), shareShown.slice(0, 72) + '…');
+  const url = `${BASE_URL}${shareShown.slice(shareShown.indexOf('#'))}`;
+  check('H. адрес рабочей страницы остался без #d=', !page.url().includes('#d='), page.url());
   const decoded = decodeState(url.slice(url.indexOf('#')));
   check('H. декодирование: отрасль и 2 сценария', decoded && decoded.industry === 'cafe' && decoded.scenarios.length === 2,
     decoded ? `industry=${decoded.industry}, scenarios=${decoded.scenarios.length}` : 'null');
@@ -141,7 +143,7 @@ try {
   const methodPOST = await Promise.all(requests.slice(0, 0)); // все запросы — GET статики/шрифтов
   check('I. всего запросов только статика/шрифты', requests.every((u) => !u.includes('/api/')), `${requests.length} запросов`);
 
-  // ── J. Новая сессия: восстановление из ссылки без localStorage ──
+  // ── J. Новая сессия: восстановление из явной ссылки без localStorage ──
   const ctx2 = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page2 = await ctx2.newPage();
   await page2.goto(url, { waitUntil: 'networkidle' });
@@ -279,6 +281,85 @@ try {
   const kpiP3 = digits(await page.textContent('#kpi-profit'));
   check('P3. редактирование после восстановления: KPI пересчитывается', kpiP3 === String(Math.round(expectedP3.profit)),
     `${kpiP3} vs ${Math.round(expectedP3.profit)}`);
+
+  // ── R. Регрессия контрольной приёмки Pixel: черновик живёт локально, URL — только по «Поделиться» ──
+  // R0. Чистый профиль без хеша и без localStorage.
+  const ctxR = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const pageR = await ctxR.newPage();
+  await pageR.goto(BASE_URL, { waitUntil: 'networkidle' });
+  await pageR.evaluate(() => localStorage.clear());
+  await pageR.reload({ waitUntil: 'networkidle' });
+
+  // R1. Обычное редактирование не пишет #d= в адрес.
+  await pageR.click('.chip[data-ind="cafe"]');
+  for (const [k, v] of Object.entries(cafe)) await pageR.fill(`#in-${k}`, String(v));
+  const setSliderR = async (key, v) => pageR.locator(`#sl-${key}`).evaluate((el, val) => {
+    el.value = String(val);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  }, v);
+  await setSliderR('avgCheckPct', 10);
+  await setSliderR('repeatPct', 5);
+  await pageR.fill('#cost-one', '10000');
+  await pageR.fill('#cost-month', '1000');
+  await pageR.waitForTimeout(500); // debounce persist() 250 мс
+  check('R1. после правки без «Поделиться» адрес без #d=', !pageR.url().includes('#d='), pageR.url());
+
+  // R2. F5: черновик восстановлен целиком — поля, оба бегунка, бюджет, итог.
+  await pageR.reload({ waitUntil: 'networkidle' });
+  const draft = await pageR.evaluate(() => {
+    const ids = ['in-avgCheck', 'in-clients', 'in-repeat', 'in-discount', 'in-cogs', 'in-fixed', 'cost-one', 'cost-month'];
+    const sliders = ['avgCheckPct', 'clientsPct', 'repeatPct', 'discountCut', 'cogsCut', 'fixedCut'];
+    return {
+      inputs: Object.fromEntries(ids.map((id) => [id, document.getElementById(id).value])),
+      sliders: Object.fromEntries(sliders.map((k) => [`sl-${k}`, document.getElementById(`sl-${k}`).value])),
+      badges: Object.fromEntries(sliders.map((k) => [`slv-${k}`, document.getElementById(`slv-${k}`).textContent])),
+    };
+  });
+  const draftOk =
+    ['850', '1300', '25', '2', '36', '620000'].every((v, n) => draft.inputs[`in-${Object.keys(cafe)[n]}`] === v) &&
+    draft.inputs['cost-one'] === '10000' && draft.inputs['cost-month'] === '1000' &&
+    draft.sliders['sl-avgCheckPct'] === '10' && draft.sliders['sl-repeatPct'] === '5' &&
+    draft.sliders['sl-clientsPct'] === '0' && draft.badges['slv-avgCheckPct'].includes('10') &&
+    draft.badges['slv-repeatPct'].includes('5');
+  check('R2. F5: поля, оба рычага (слайдеры) и бюджет восстановлены', draftOk, JSON.stringify(draft));
+  const scnR2 = computeScenario(sanitizeInputs(cafe),
+    { levers: { avgCheckPct: 10, repeatPct: 5 }, cac: 500, costOverrides: { oneTime: 10000, monthly: 1000 } });
+  const kpiR2 = digits(await pageR.textContent('#kpi-profit'));
+  check('R2. F5: KPI = базовой прибыли черновика', kpiR2 === String(Math.round(computeModel(sanitizeInputs(cafe)).profit)),
+    `${kpiR2} vs ${Math.round(computeModel(sanitizeInputs(cafe)).profit)}`);
+  const resYearR2 = (await pageR.textContent('#res-year')).replace(/[\s  ]/g, '');
+  check('R2. F5: нетто первого года сценария восстановлен',
+    resYearR2 === signed(scnR2.firstYearNet).replace(/[\s  ]/g, ''),
+    `${resYearR2} vs ${signed(scnR2.firstYearNet)}`);
+
+  // R3. Новая вкладка того же профиля — тот же черновик.
+  const pageR3 = await ctxR.newPage();
+  await pageR3.goto(BASE_URL, { waitUntil: 'networkidle' });
+  const slR3 = await pageR3.evaluate(() => ({
+    avg: document.getElementById('sl-avgCheckPct').value,
+    rep: document.getElementById('sl-repeatPct').value,
+    one: document.getElementById('cost-one').value,
+  }));
+  check('R3. новая вкладка того же профиля: тот же черновик',
+    slR3.avg === '10' && slR3.rep === '5' && slR3.one === '10000', JSON.stringify(slR3));
+  await pageR3.close();
+
+  // R4. Явная ссылка в чистом профиле + правка рычага + F5 — рычаг не сбрасывается хешем.
+  const encR = encodeState({ industry: 'cafe', inputs: sanitizeInputs(cafe), scenarios: [{ name: 'Из ссылки R', levers: { avgCheckPct: 10 } }] });
+  await pageR.goto(`${BASE_URL}#d=${encR}`, { waitUntil: 'networkidle' });
+  check('R4. вход по ссылке: сценарий из ссылки открыт', (await pageR.textContent('#scn-tbody')).includes('Из ссылки R'));
+  check('R4. хеш применён и очищен из адреса', !pageR.url().includes('#d='), pageR.url());
+  await setSliderR('repeatPct', 5);
+  await pageR.waitForTimeout(500);
+  await pageR.reload({ waitUntil: 'networkidle' });
+  const slR4 = await pageR.evaluate(() => ({
+    rep: document.getElementById('sl-repeatPct').value,
+    badge: document.getElementById('slv-repeatPct').textContent,
+    row: document.querySelector('#scn-tbody .row-name')?.textContent ?? '',
+  }));
+  check('R4. F5 после входа по ссылке: правка рычага сохранена, сценарий на месте',
+    slR4.rep === '5' && slR4.badge.includes('5') && slR4.row === 'Из ссылки R', JSON.stringify(slR4));
+  await ctxR.close();
 
   // ── L. Скриншоты ──
   await page.evaluate(() => localStorage.clear()); // не тащим экстремумы из блока K в скриншот

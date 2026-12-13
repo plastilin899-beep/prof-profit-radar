@@ -275,3 +275,15 @@ describe('регрессия аудита Pixel: бюджет сценария �
     assert.strictEqual(c.monthly, 0);
   });
 });
+
+describe('контрольная приёмка Pixel: независимый эталон расчёта', () => {
+  test('демо «Салон», чек +10%, клиенты +10%, бюджет 10 000 ₽ + 1 000 ₽/мес → первый год 1 037 416,064 ₽', () => {
+    const inputs = sanitizeInputs({ avgCheck: 3500, clients: 120, repeat: 60, discount: 8, cogs: 32, fixed: 290000 });
+    const scn = computeScenario(inputs, {
+      levers: { avgCheckPct: 10, clientsPct: 10 },
+      cac: 900,
+      costOverrides: { oneTime: 10000, monthly: 1000 },
+    });
+    assert.ok(Math.abs(scn.firstYearNet - 1037416.064) < 0.001, `firstYearNet = ${scn.firstYearNet}`);
+  });
+});

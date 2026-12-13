@@ -69,9 +69,18 @@ let persistT;
 function persist() {
   clearTimeout(persistT);
   persistT = setTimeout(() => {
+    // Черновик (включая рычаги и бюджет) живёт только в localStorage.
+    // Адрес страницы меняется исключительно по явному «Поделиться» —
+    // иначе F5 читал бы ссылку v1 (без рычагов/бюджета) вместо черновика.
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch { /* приватный режим */ }
-    try { history.replaceState(null, '', `#d=${encodeState(state)}`); } catch { /* noop */ }
   }, 250);
+}
+
+// Хеш #d= применён — снимаем его с адреса: последующие F5 должны
+// восстанавливать полный черновик из localStorage, а не пересобирать
+// ссылку v1, которая не несёт рычаги/бюджет конструктора.
+function clearHash() {
+  try { history.replaceState(null, '', location.pathname + location.search); } catch { /* noop */ }
 }
 
 function setFormInputs() {
@@ -203,7 +212,12 @@ function renderInsights(inputs, ind) {
 function updateSliderBadges() {
   for (const l of LEVERS) {
     const v = state.levers[l.key];
+    const sl = $(`#sl-${l.key}`);
+    if (sl && document.activeElement !== sl) sl.value = String(v); // бегунок = значению после restore/сброса
     $(`#slv-${l.key}`).textContent = v > 0 ? leverShort(l.key, v) : '0';
+  }
+  for (const t of document.querySelectorAll('#driver-tabs .tab')) {
+    t.setAttribute('aria-selected', String(t.dataset.driver === state.driver));
   }
 }
 
@@ -487,6 +501,7 @@ function bindEvents() {
     const decoded = decodeState(location.hash);
     if (decoded) {
       applyState(decoded);
+      clearHash(); // F5 дальше восстанавливает черновик из localStorage, не пересобирая ссылку
       toast('Загружены данные из ссылки');
     }
   });
@@ -506,7 +521,8 @@ function applyCostInputs() {
 async function shareResult() {
   const enc = encodeState(state);
   const url = `${location.origin}${location.pathname}#d=${enc}`;
-  try { history.replaceState(null, '', `#d=${enc}`); } catch { /* noop */ }
+  // Адрес текущей страницы не меняем: ссылка копируется/шарится явно,
+  // рабочая страница продолжает жить с локальным черновиком.
   const shareData = { title: 'Profit Radar — результат расчёта', url };
   try {
     if (navigator.share && matchMedia('(pointer: coarse)').matches) {
@@ -588,6 +604,7 @@ function restore() {
   const fromHash = decodeState(location.hash);
   if (fromHash) {
     applyState(fromHash);
+    clearHash(); // хеш применён один раз; перезагрузка читает полный черновик из localStorage
     return;
   }
   try {
