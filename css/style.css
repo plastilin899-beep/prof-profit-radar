@@ -430,9 +430,13 @@ main { max-width: 1200px; margin: 0 auto; }
 
 /* ---------- зоны касания на тач-устройствах ---------- */
 @media (pointer: coarse) {
-  .btn, .chip, .tab, .insight-btn, .row-btn { min-height: 44px; }
+  .btn, .chip, .tab, .insight-btn, .row-btn, .brand, .method-link, .chips-toggle,
+  .field input, .costs-fields input, #scn-name, summary { min-height: 44px; }
+  .brand, .method-link, .chips-toggle, summary { display: inline-flex; align-items: center; }
+  .hint-dot { position: relative; }
+  .hint-dot::after { content: ''; position: absolute; width: 44px; height: 44px; left: 50%; top: 50%; transform: translate(-50%, -50%); }
   .row-btn { padding: 10px; }
-  .lever input[type="range"] { height: 34px; }
+  .lever input[type="range"] { height: 44px; }
 }
 
 /* ---------- печатная версия (PDF, A4) ---------- */
